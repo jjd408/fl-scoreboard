@@ -312,11 +312,14 @@ List<_Block> _manual() => [
       const _Para("The team lists show each team's name and city as of the game's date. The app remembers the open "
           'game and reopens it the next time it starts.'),
       const _Heading(2, 'Scoring at-bats', 'scoring'),
-      const _Para('Every label in a cell is a button: click (or tap) to pick or add one; right-click (or press and '
-          'hold) to take one away. The pointer turns into a hand over anything you can click.'),
+      const _Para('Click (or tap) a cell to pop it out into a larger box for editing. In the box, every label is a '
+          'button: click to pick or add one; right-click (or press and hold) to take one away. Click the diamond to '
+          'record plays. The box follows every change as you make it; close it with **Esc**, its **×** button, or a '
+          'click outside it.'),
       const _Heading(3, 'Starting an at-bat'),
-      const _Para('An empty cell is gray and lists only its row, column and "Active no". Click **Active** to start '
-          'an at-bat there. The cell turns black and lists the batter, pitcher and count.'),
+      const _Para('An empty cell is gray and lists only its row, column and "Active no". Click it, then click '
+          '**Active** in the box to start an at-bat there. The cell turns black and lists the batter, pitcher and '
+          'count.'),
       const _Para('A new at-bat fills itself in:'),
       const _List([
         "**Inning and order** start as the cell's column and row. Change them when a team bats around, so the extra "
@@ -348,7 +351,7 @@ List<_Block> _manual() => [
           'Double-click a name, or select it and click **OK**. **Add** makes a new player for the team, even when it '
           'has none yet. **Cancel** leaves the at-bat as it was.'),
       const _Heading(3, 'The selected at-bat'),
-      const _Para('The last at-bat you clicked is highlighted with a pale yellow background and a blue border, so '
+      const _Para('The last at-bat you opened is highlighted with a pale yellow background and a blue border, so '
           'you can keep your place. It stays highlighted when dialogs open and close, until you click another cell '
           'or open a different game.'),
       const _Heading(2, 'Recording plays', 'plays'),
@@ -436,11 +439,12 @@ List<_Block> _manual() => [
       const _Heading(3, 'Mouse, touch and keys'),
       const _Table([
         ['To', 'Do this'],
-        ['Start or stop an at-bat', 'Click **Active** in its cell'],
-        ['Pick the batter or pitcher', 'Click **Batter** or **Pitcher**'],
-        ['Add a pitch, ball, strike, inning, spot or RBI', 'Click its label'],
-        ['Take one away', 'Right-click its label, or press and hold it'],
-        ['Record or see the plays', 'Click the diamond'],
+        ['Open an at-bat for editing', 'Click its cell; **Esc** closes it'],
+        ['Start or stop an at-bat', 'Click **Active** in the box'],
+        ['Pick the batter or pitcher', 'Click **Batter** or **Pitcher** in the box'],
+        ['Add a pitch, ball, strike, inning, spot or RBI', 'Click its label in the box'],
+        ['Take one away', 'Right-click its label in the box, or press and hold it'],
+        ['Record or see the plays', 'Click the diamond in the box'],
         ['Read the plays without opening them', 'Rest the mouse on the diamond, or press and hold it'],
         ['Edit a row in any list', 'Double-click it'],
         ['Open help for the current window', 'Click **Help**, or press **F1**'],
@@ -448,7 +452,7 @@ List<_Block> _manual() => [
       const _Heading(3, 'Scoring a half-inning, step by step'),
       const _List([
         'Click the team\'s tab (the team at bat).',
-        'Click **Active** in the next cell down the column. The batter and pitcher fill in.',
+        'Click the next cell down the column, then **Active** in the box. The batter and pitcher fill in.',
         'Click **Balls** and **Strikes** as pitches are thrown.',
         "When the at-bat ends, click the diamond and enter the batter's result.",
         'When a runner moves up later, click their diamond again and add a play with the new base and **By batter**.',

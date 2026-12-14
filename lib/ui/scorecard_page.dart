@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/database.dart';
@@ -86,8 +88,14 @@ class _ScorecardPageState extends State<ScorecardPage> with SingleTickerProvider
           if (step < 0 || a == null) return;
           final batter = field == Field.batter;
           final teamId = batter ? model.battingTeamId(home) : model.pitchingTeamId(home);
-          final player = await choosePlayer(context, '${batter ? 'Batter' : 'Pitcher'} – ${model.teamName(batter ? home : !home)}',
-              db, teamId, game.date!, batter ? a.batterId : a.pitcherId);
+          final player = await choosePlayer(
+            context,
+            '${batter ? 'Batter' : 'Pitcher'} – ${model.teamName(batter ? home : !home)}',
+            db,
+            teamId,
+            game.date!,
+            batter ? a.batterId : a.pitcherId,
+          );
           if (player != null) await model.setPlayer(home, row, column, batter: batter, player: player);
         default:
           await model.step(home, row, column, field, step);
@@ -126,6 +134,125 @@ class _ScorecardPageState extends State<ScorecardPage> with SingleTickerProvider
     }
   }
 
+  /// How much bigger the popped-out at-bat is than a cell in the grid.
+  static const _popScale = 2.2;
+
+  /// The at-bat cell at ([row], [column]) on a team's grid, as it is now.
+  /// With [onOpen] it's the grid's preview, which only opens the cell;
+  /// without, it's the popped-out one, whose labels and diamond edit the at-bat.
+  /// [afterEdit] runs once each edit is done, such as to take back the focus from a dialog it opened.
+  Widget _cell(bool home, int row, int column, {void Function(Rect bounds)? onOpen, VoidCallback? afterEdit}) {
+    final a = model.grid(home).at(row, column);
+    final sel = model.selection;
+    return AtbatCell(
+      row: row,
+      column: column,
+      atbat: a,
+      batterName: a == null ? '' : model.playerName(a.batterId),
+      pitcherName: a == null ? '' : model.playerName(a.pitcherId),
+      plays: a == null ? const [] : model.playsOf(a),
+      abbrevs: model.abbrevs,
+      selected: onOpen != null && sel != null && sel.home == home && sel.row == row && sel.column == column,
+      spotName: (spot) => a == null ? '' : model.spotName(home, a, spot),
+      onOpen: onOpen,
+      onLabel: (field, step) => _labelPressed(home, row, column, field, step).whenComplete(afterEdit ?? () {}),
+      onDiamond: () => _diamondPressed(home, row, column).whenComplete(afterEdit ?? () {}),
+    );
+  }
+
+  /// Selects the cell and pops it out, larger, over the grid at [bounds]
+  /// for editing. It stays open, following every change, until a click
+  /// outside it, Escape or its close button.
+  Future<void> _openCell(bool home, int row, int column, Rect bounds) async {
+    if (model.game == null) return;
+    model.select((home: home, row: row, column: column));
+    const side = CellGeometry.size * _popScale;
+    const header = 34.0;
+    // Kept on the pop-out, so Escape closes it even after a dialog opened from it has closed.
+    final focus = FocusNode(debugLabel: 'at-bat pop-out');
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close the at-bat',
+      barrierColor: Colors.black26,
+      transitionDuration: const Duration(milliseconds: 120),
+      transitionBuilder: (context, animation, _, child) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(
+          scale: Tween(
+            begin: 1 / _popScale,
+            end: 1.0,
+          ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOut)),
+          alignment: Alignment.center,
+          child: child,
+        ),
+      ),
+      pageBuilder: (context, _, _) {
+        final screen = MediaQuery.sizeOf(context);
+        // Centered on the cell it came from, kept on the screen.
+        final left = (bounds.center.dx - side / 2).clamp(8.0, math.max(8.0, screen.width - side - 8)).toDouble();
+        final top = (bounds.center.dy - (side + header) / 2)
+            .clamp(8.0, math.max(8.0, screen.height - side - header - 8))
+            .toDouble();
+        return Stack(
+          children: [
+            Positioned(
+              left: left,
+              top: top,
+              width: side,
+              child: HelpKey(
+                topic: HelpTopic.scoring,
+                child: Focus(
+                  focusNode: focus,
+                  autofocus: true,
+                  child: Material(
+                    elevation: 12,
+                    borderRadius: BorderRadius.circular(6),
+                    clipBehavior: Clip.antiAlias,
+                    child: ListenableBuilder(
+                      listenable: model,
+                      builder: (context, _) => Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            height: header,
+                            color: Theme.of(context).colorScheme.primaryContainer,
+                            padding: const EdgeInsets.only(left: 10),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${model.teamName(home)} – row ${row + 1}, column ${column + 1}',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.close, size: 18),
+                                  tooltip: 'Close (Esc)',
+                                  onPressed: () => Navigator.pop(context),
+                                ),
+                              ],
+                            ),
+                          ),
+                          SizedBox.square(
+                            dimension: side,
+                            child: FittedBox(child: _cell(home, row, column, afterEdit: focus.requestFocus)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+    focus.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final title = model.gameTitle;
@@ -136,11 +263,13 @@ class _ScorecardPageState extends State<ScorecardPage> with SingleTickerProvider
         topic: HelpTopic.contents,
         child: Scaffold(
           body: SafeArea(
-            child: Column(children: [
-              _topBar(title),
-              const Divider(height: 1),
-              Expanded(child: LayoutBuilder(builder: (context, box) => _splitView(box.maxHeight))),
-            ]),
+            child: Column(
+              children: [
+                _topBar(title),
+                const Divider(height: 1),
+                Expanded(child: LayoutBuilder(builder: (context, box) => _splitView(box.maxHeight))),
+              ],
+            ),
           ),
         ),
       ),
@@ -156,24 +285,41 @@ class _ScorecardPageState extends State<ScorecardPage> with SingleTickerProvider
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-        Expanded(
-          child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            OutlinedButton(onPressed: () => then(showTeams(context, db)), child: const Text('Teams')),
-            OutlinedButton(onPressed: () => then(showPlayers(context, db)), child: const Text('Players')),
-            OutlinedButton(onPressed: () => then(showGames(context, db, _openGame)), child: const Text('Games')),
-            OutlinedButton(onPressed: () => then(showAbbrevs(context, db)), child: const Text('Abbrevs')),
-            helpButton(context, HelpTopic.contents),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(title ?? 'No game open: click Games to open or create one.',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: title == null ? Theme.of(context).hintColor : null, fontWeight: FontWeight.w600)),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                OutlinedButton(onPressed: () => then(showTeams(context, db)), child: const Text('Teams')),
+                OutlinedButton(onPressed: () => then(showPlayers(context, db)), child: const Text('Players')),
+                OutlinedButton(onPressed: () => then(showGames(context, db, _openGame)), child: const Text('Games')),
+                OutlinedButton(onPressed: () => then(showAbbrevs(context, db)), child: const Text('Abbrevs')),
+                helpButton(context, HelpTopic.contents),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Text(
+                    title ?? 'No game open: click Games to open or create one.',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: title == null ? Theme.of(context).hintColor : null,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ]),
-        ),
-        _Scoreline(away: model.awayName, awayLine: model.line(false), home: model.homeName, homeLine: model.line(true)),
-      ]),
+          ),
+          _Scoreline(
+            away: model.awayName,
+            awayLine: model.line(false),
+            home: model.homeName,
+            homeLine: model.line(true),
+          ),
+        ],
+      ),
     );
   }
 
@@ -181,42 +327,45 @@ class _ScorecardPageState extends State<ScorecardPage> with SingleTickerProvider
     const handle = 8.0;
     final top = ((height - handle) * _split).clamp(80.0, height - handle - 60).toDouble();
     final home = _tabs.index == 0;
-    return Column(children: [
-      SizedBox(
-        height: top,
-        child: Column(children: [
-          TabBar(
-            controller: _tabs,
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            tabs: [Tab(text: model.homeName), Tab(text: model.awayName)],
-          ),
-          Expanded(
-            child: TabBarView(controller: _tabs, children: [_TeamGridView(this, true), _TeamGridView(this, false)]),
-          ),
-        ]),
-      ),
-      MouseRegion(
-        cursor: SystemMouseCursors.resizeRow,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onVerticalDragUpdate: (d) =>
-              setState(() => _split = ((top + d.delta.dy) / (height - handle)).clamp(0.1, 0.95)),
-          child: SizedBox(
-            height: handle,
-            child: Center(child: Container(height: 3, width: 48, color: Theme.of(context).dividerColor)),
+    return Column(
+      children: [
+        SizedBox(
+          height: top,
+          child: Column(
+            children: [
+              TabBar(
+                controller: _tabs,
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                tabs: [
+                  Tab(text: model.homeName),
+                  Tab(text: model.awayName),
+                ],
+              ),
+              Expanded(
+                child: TabBarView(controller: _tabs, children: [_TeamGridView(this, true), _TeamGridView(this, false)]),
+              ),
+            ],
           ),
         ),
-      ),
-      Expanded(
-        // The stats show the same team as the grid above them; a team's pitchers faced the other team's batters.
-        child: _StatsView(
-          team: model.teamName(home),
-          batting: model.batting(home),
-          pitching: model.pitching(!home),
+        MouseRegion(
+          cursor: SystemMouseCursors.resizeRow,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onVerticalDragUpdate: (d) =>
+                setState(() => _split = ((top + d.delta.dy) / (height - handle)).clamp(0.1, 0.95)),
+            child: SizedBox(
+              height: handle,
+              child: Center(child: Container(height: 3, width: 48, color: Theme.of(context).dividerColor)),
+            ),
+          ),
         ),
-      ),
-    ]);
+        Expanded(
+          // The stats show the same team as the grid above them; a team's pitchers faced the other team's batters.
+          child: _StatsView(team: model.teamName(home), batting: model.batting(home), pitching: model.pitching(!home)),
+        ),
+      ],
+    );
   }
 }
 
@@ -244,10 +393,8 @@ class _TeamGridViewState extends State<_TeamGridView> {
   @override
   Widget build(BuildContext context) {
     final page = widget.page;
-    final model = page.model;
     final home = widget.home;
-    final grid = model.grid(home);
-    final sel = model.selection;
+    final grid = page.model.grid(home);
     return Scrollbar(
       controller: _vertical,
       thumbVisibility: true,
@@ -261,26 +408,19 @@ class _TeamGridViewState extends State<_TeamGridView> {
             controller: _horizontal,
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.only(bottom: 12, right: 12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              for (var r = 0; r < TeamGrid.rows; r++)
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  for (var c = 0; c < grid.columnCount; c++)
-                    if (grid.at(r, c) case final a)
-                      AtbatCell(
-                        row: r,
-                        column: c,
-                        atbat: a,
-                        batterName: a == null ? '' : model.playerName(a.batterId),
-                        pitcherName: a == null ? '' : model.playerName(a.pitcherId),
-                        plays: a == null ? const [] : model.playsOf(a),
-                        abbrevs: model.abbrevs,
-                        selected: sel != null && sel.home == home && sel.row == r && sel.column == c,
-                        spotName: (spot) => a == null ? '' : model.spotName(home, a, spot),
-                        onLabel: (field, step) => page._labelPressed(home, r, c, field, step),
-                        onDiamond: () => page._diamondPressed(home, r, c),
-                      ),
-                ]),
-            ]),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var r = 0; r < TeamGrid.rows; r++)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var c = 0; c < grid.columnCount; c++)
+                        page._cell(home, r, c, onOpen: (bounds) => page._openCell(home, r, c, bounds)),
+                    ],
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -302,18 +442,27 @@ class _Scoreline extends StatelessWidget {
   Widget build(BuildContext context) {
     const bold = TextStyle(fontWeight: FontWeight.bold);
     Widget cell(String s, {TextStyle? style, bool right = true}) => Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-          child: Text(s, style: style, textAlign: right ? TextAlign.end : TextAlign.start),
-        );
-    TableRow row(String team, Line? line) => TableRow(children: [
-          cell(team, style: bold, right: false),
-          for (final v in line == null ? const ['–', '–', '–'] : ['${line.runs}', '${line.hits}', '${line.errors}'])
-            cell(v),
-        ]);
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      child: Text(s, style: style, textAlign: right ? TextAlign.end : TextAlign.start),
+    );
+    TableRow row(String team, Line? line) => TableRow(
+      children: [
+        cell(team, style: bold, right: false),
+        for (final v in line == null ? const ['–', '–', '–'] : ['${line.runs}', '${line.hits}', '${line.errors}'])
+          cell(v),
+      ],
+    );
     return Table(
       defaultColumnWidth: const IntrinsicColumnWidth(),
       children: [
-        TableRow(children: [cell(''), cell('R', style: bold), cell('H', style: bold), cell('E', style: bold)]),
+        TableRow(
+          children: [
+            cell(''),
+            cell('R', style: bold),
+            cell('H', style: bold),
+            cell('E', style: bold),
+          ],
+        ),
         row(away, awayLine),
         row(home, homeLine),
       ],
@@ -351,69 +500,89 @@ class _StatsView extends StatelessWidget {
     for (final r in pitching) {
       pitchingTotal.add(r.stats);
     }
-    return LayoutBuilder(builder: (context, box) {
-      final sections = [
-        _section(context, 'Batting', _battingColumns, _battingHints, [
-          for (final r in batting) [r.name, ...r.stats.columns],
-          if (batting.isNotEmpty) ['Total', ...battingTotal.columns],
-        ]),
-        _section(context, 'Pitching', _pitchingColumns, _pitchingHints, [
-          for (final r in pitching) [r.name, ...r.stats.columns],
-          if (pitching.isNotEmpty) ['Total', ...pitchingTotal.columns],
-        ]),
-      ];
-      // Side by side when there's room, otherwise one above the other.
-      final wide = box.maxWidth >= 900;
-      return Scrollbar(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-          child: wide
-              ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Expanded(flex: 4, child: sections[0]),
-                  const SizedBox(width: 16),
-                  Expanded(flex: 3, child: sections[1]),
-                ])
-              : Column(children: [sections[0], const SizedBox(height: 12), sections[1]]),
-        ),
-      );
-    });
+    return LayoutBuilder(
+      builder: (context, box) {
+        final sections = [
+          _section(context, 'Batting', _battingColumns, _battingHints, [
+            for (final r in batting) [r.name, ...r.stats.columns],
+            if (batting.isNotEmpty) ['Total', ...battingTotal.columns],
+          ]),
+          _section(context, 'Pitching', _pitchingColumns, _pitchingHints, [
+            for (final r in pitching) [r.name, ...r.stats.columns],
+            if (pitching.isNotEmpty) ['Total', ...pitchingTotal.columns],
+          ]),
+        ];
+        // Side by side when there's room, otherwise one above the other.
+        final wide = box.maxWidth >= 900;
+        return Scrollbar(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+            child: wide
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 4, child: sections[0]),
+                      const SizedBox(width: 16),
+                      Expanded(flex: 3, child: sections[1]),
+                    ],
+                  )
+                : Column(children: [sections[0], const SizedBox(height: 12), sections[1]]),
+          ),
+        );
+      },
+    );
   }
 
-  Widget _section(BuildContext context, String title, List<String> columns, List<String> hints, List<List<Object>> rows) {
+  Widget _section(
+    BuildContext context,
+    String title,
+    List<String> columns,
+    List<String> hints,
+    List<List<Object>> rows,
+  ) {
     final theme = Theme.of(context);
     Widget cell(Object v, {bool bold = false, String? hint, bool first = false}) {
       Widget w = Padding(
         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-        child: Text('$v',
-            overflow: TextOverflow.ellipsis,
-            textAlign: first ? TextAlign.start : TextAlign.end,
-            style: bold ? const TextStyle(fontWeight: FontWeight.bold) : null),
+        child: Text(
+          '$v',
+          overflow: TextOverflow.ellipsis,
+          textAlign: first ? TextAlign.start : TextAlign.end,
+          style: bold ? const TextStyle(fontWeight: FontWeight.bold) : null,
+        ),
       );
       if (hint != null) w = Tooltip(message: hint, child: w);
       return w;
     }
 
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(
-        padding: const EdgeInsets.only(left: 2, bottom: 4),
-        child: Text('$title – $team', style: const TextStyle(fontWeight: FontWeight.bold)),
-      ),
-      Table(
-        border: TableBorder.all(color: theme.dividerColor),
-        columnWidths: const {0: FlexColumnWidth(4)},
-        defaultColumnWidth: const FlexColumnWidth(1),
-        children: [
-          TableRow(
-            decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHigh),
-            children: [for (var c = 0; c < columns.length; c++) cell(columns[c], bold: true, hint: hints[c], first: c == 0)],
-          ),
-          for (var r = 0; r < rows.length; r++)
-            TableRow(children: [
-              for (var c = 0; c < rows[r].length; c++)
-                cell(rows[r][c], bold: r == rows.length - 1 && rows[r][0] == 'Total', first: c == 0),
-            ]),
-        ],
-      ),
-    ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 4),
+          child: Text('$title – $team', style: const TextStyle(fontWeight: FontWeight.bold)),
+        ),
+        Table(
+          border: TableBorder.all(color: theme.dividerColor),
+          columnWidths: const {0: FlexColumnWidth(4)},
+          defaultColumnWidth: const FlexColumnWidth(1),
+          children: [
+            TableRow(
+              decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHigh),
+              children: [
+                for (var c = 0; c < columns.length; c++) cell(columns[c], bold: true, hint: hints[c], first: c == 0),
+              ],
+            ),
+            for (var r = 0; r < rows.length; r++)
+              TableRow(
+                children: [
+                  for (var c = 0; c < rows[r].length; c++)
+                    cell(rows[r][c], bold: r == rows.length - 1 && rows[r][0] == 'Total', first: c == 0),
+                ],
+              ),
+          ],
+        ),
+      ],
+    );
   }
 }

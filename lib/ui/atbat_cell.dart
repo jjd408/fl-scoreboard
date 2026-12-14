@@ -126,6 +126,9 @@ class CellGeometry {
 /// of 1, and a right-click or long press with -1. So does the diamond of an
 /// active at-bat, which calls [onDiamond]. Resting the mouse on that diamond
 /// (or long-pressing it) lists its plays.
+///
+/// A cell with [onOpen] is only a preview: any press on it calls [onOpen]
+/// with where the cell is on screen, so it can be opened larger for editing.
 class AtbatCell extends StatefulWidget {
   final int row;
   final int column;
@@ -138,8 +141,11 @@ class AtbatCell extends StatefulWidget {
 
   /// Names the batter in a batting-order spot, for plays that say who moved the runner up.
   final String Function(int spot) spotName;
-  final void Function(Field field, int step) onLabel;
-  final VoidCallback onDiamond;
+  final void Function(Field field, int step)? onLabel;
+  final VoidCallback? onDiamond;
+
+  /// Called instead of [onLabel] and [onDiamond] on any press, with the cell's global bounds.
+  final void Function(Rect bounds)? onOpen;
 
   const AtbatCell({
     super.key,
@@ -152,8 +158,9 @@ class AtbatCell extends StatefulWidget {
     required this.abbrevs,
     required this.selected,
     required this.spotName,
-    required this.onLabel,
-    required this.onDiamond,
+    this.onLabel,
+    this.onDiamond,
+    this.onOpen,
   });
 
   bool get active => atbat?.active ?? false;
@@ -167,14 +174,21 @@ class _AtbatCellState extends State<AtbatCell> {
 
   CellGeometry get _g => CellGeometry.of(DefaultTextStyle.of(context).style.fontFamily);
 
-  bool _isButton(Offset p) => _g.fieldAt(p, widget.active) != null || widget.active && _g.inDiamond(p);
+  bool _isButton(Offset p) =>
+      widget.onOpen != null || _g.fieldAt(p, widget.active) != null || widget.active && _g.inDiamond(p);
 
   void _press(Offset p, int step) {
+    final open = widget.onOpen;
+    if (open != null) {
+      final box = context.findRenderObject() as RenderBox;
+      open(box.localToGlobal(Offset.zero) & box.size);
+      return;
+    }
     final field = _g.fieldAt(p, widget.active);
     if (field != null) {
-      widget.onLabel(field, step);
+      widget.onLabel?.call(field, step);
     } else if (step > 0 && widget.active && _g.inDiamond(p)) {
-      widget.onDiamond();
+      widget.onDiamond?.call();
     }
   }
 
@@ -192,7 +206,9 @@ class _AtbatCellState extends State<AtbatCell> {
         onTapUp: (e) => _press(e.localPosition, 1),
         onSecondaryTapUp: (e) => _press(e.localPosition, -1),
         onLongPressStart: (e) {
-          if (_g.fieldAt(e.localPosition, widget.active) != null) _press(e.localPosition, -1);
+          if (widget.onOpen != null || _g.fieldAt(e.localPosition, widget.active) != null) {
+            _press(e.localPosition, -1);
+          }
         },
         child: SizedBox.square(
           dimension: CellGeometry.size,

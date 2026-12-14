@@ -5,6 +5,7 @@ import 'package:scorecard/data/database.dart';
 import 'package:scorecard/data/day.dart';
 import 'package:scorecard/data/models.dart';
 import 'package:scorecard/main.dart';
+import 'package:scorecard/ui/atbat_cell.dart';
 import 'package:scorecard/ui/scorecard_model.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -83,6 +84,15 @@ void main() {
     expect(find.text('Oakland Athletics at San Francisco Giants, 2024-08-17'), findsOneWidget);
     expect(find.text('Teams'), findsOneWidget);
     expect(find.text('Batting – San Francisco Giants'), findsOneWidget);
+
+    // Clicking a cell pops it out for editing, without changing it.
+    await tester.tap(find.byType(AtbatCell).first);
+    await tester.pumpAndSettle();
+    expect(find.text('San Francisco Giants – row 1, column 1'), findsOneWidget);
+    expect(await tester.runAsync(() => db.atbats.findAll()), isEmpty);
+    await tester.tap(find.byTooltip('Close (Esc)'));
+    await tester.pumpAndSettle();
+    expect(find.text('San Francisco Giants – row 1, column 1'), findsNothing);
     await tester.runAsync(db.close);
   });
 }
