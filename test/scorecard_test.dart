@@ -75,6 +75,12 @@ void main() {
   testWidgets('the main window shows the open game and its grid', (tester) async {
     final (db, game, _, _) = await tester.runAsync(setUp) as (ScoreDb, Game, Player, Player);
     await tester.runAsync(() => db.settings.set(SettingDao.lastGameId, '${game.id}'));
+    // An active at-bat in row 1, column 2.
+    await tester.runAsync(() async {
+      final model = ScorecardModel(db);
+      await model.openGame(game);
+      await model.toggleActive(true, 0, 1);
+    });
     await tester.binding.setSurfaceSize(const Size(1400, 1000));
     await tester.pumpWidget(ScorecardApp(db: db));
     for (var i = 0; i < 5; i++) {
@@ -89,10 +95,16 @@ void main() {
     await tester.tap(find.byType(AtbatCell).first);
     await tester.pumpAndSettle();
     expect(find.text('San Francisco Giants – row 1, column 1'), findsOneWidget);
-    expect(await tester.runAsync(() => db.atbats.findAll()), isEmpty);
+    expect((await tester.runAsync(() => db.atbats.findAll()))!.length, 1);
     await tester.tap(find.byTooltip('Close (Esc)'));
     await tester.pumpAndSettle();
     expect(find.text('San Francisco Giants – row 1, column 1'), findsNothing);
+
+    // So does clicking the diamond of an active at-bat, where its plays' tooltip is.
+    final active = find.byWidgetPredicate((w) => w is AtbatCell && w.active);
+    await tester.tapAt(tester.getTopLeft(active) + CellGeometry.of(null).diamond().c);
+    await tester.pumpAndSettle();
+    expect(find.text('San Francisco Giants – row 1, column 2'), findsOneWidget);
     await tester.runAsync(db.close);
   });
 }

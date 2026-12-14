@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -38,3 +39,27 @@ Future<ScoreDb> openAppDatabase() async {
   }
   return ScoreDb.open(databaseFactoryFfi, databaseLocation);
 }
+
+/// Whether the data is kept out of reach of the user's files, so the app
+/// offers Export and Import instead: true only on the web.
+const bool keepsDataInBrowser = false;
+
+/// Waits until no other copy of the app has the database open. On a
+/// desktop or phone there is only ever one, so it returns at once.
+Future<void> waitForOtherTabs({required void Function() onWaiting}) async {}
+
+/// Asks the browser to keep the data rather than clear it to free space.
+/// Returns whether it will. Files are always kept.
+Future<bool> keepData() async => true;
+
+/// Downloads a copy of the database. Web only.
+Future<void> exportData() => throw UnsupportedError('Export is for the web version');
+
+/// Lets the user pick a database file. Web only.
+Future<Uint8List?> pickDataFile() => throw UnsupportedError('Import is for the web version');
+
+/// Checks a picked database file and says what it holds. Web only.
+Future<DataSummary> checkImport(Uint8List bytes) => throw UnsupportedError('Import is for the web version');
+
+/// Replaces the data with the file last checked. Web only.
+Future<void> replaceData(ScoreDb current) => throw UnsupportedError('Import is for the web version');

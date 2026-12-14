@@ -17,6 +17,7 @@ enum HelpTopic {
   plays,
   playForm,
   stats,
+  data,
 }
 
 /// Returns a Help button that shows [topic].
@@ -192,6 +193,7 @@ const _anchors = {
   HelpTopic.plays: 'plays',
   HelpTopic.playForm: 'play-form',
   HelpTopic.stats: 'stats',
+  HelpTopic.data: 'your-data',
 };
 
 sealed class _Block {
@@ -239,15 +241,22 @@ List<_Block> _manual() => [
         '[Scoring at-bats](#scoring)',
         '[Recording plays](#plays)',
         '[Stats and the scoreline](#stats)',
+        '[Your data](#your-data)',
         '[Quick reference and troubleshooting](#reference)',
       ]),
       const _Heading(2, 'Getting started', 'getting-started'),
       _List([
-        '**Your data:** everything is saved as you go, in `$databaseLocation`. There is no Save button. Back up '
-            'that file to keep a copy of your games.',
-        '**Coming from the Java Scorecard app:** on a computer, the first time this app starts it copies '
-            '`~/.scorecard/scorecard.db`, so the teams, players and games you already have carry over. The Java '
-            "app's file is left as it was; after that the two apps keep separate copies.",
+        keepsDataInBrowser
+            ? '**Your data:** everything is saved as you go, in this browser. There is no Save button. Use '
+                '**Data** to back it up; see [Your data](#your-data).'
+            : '**Your data:** everything is saved as you go, in `$databaseLocation`. There is no Save button. Back '
+                'up that file to keep a copy of your games; see [Your data](#your-data).',
+        keepsDataInBrowser
+            ? '**Coming from the Java Scorecard app:** click **Data**, then **Import**, and pick its '
+                '`~/.scorecard/scorecard.db` file. The teams, players and games you already have carry over.'
+            : '**Coming from the Java Scorecard app:** on a computer, the first time this app starts it copies '
+                '`~/.scorecard/scorecard.db`, so the teams, players and games you already have carry over. The Java '
+                "app's file is left as it was; after that the two apps keep separate copies.",
         '**First run:** add teams and players, then create a game (see [Setting up](#setting-up) and '
             '[Games](#games)). After that, the app reopens the last game you had open each time it starts.',
       ]),
@@ -435,6 +444,33 @@ List<_Block> _manual() => [
       const _Para('The top-right corner shows R, H and E for each team, away first, as in a box score. Runs and hits '
           'match the batting Totals. Errors count every play scored E against the team in the field, both reaching '
           'base on an error and moving up on one later.'),
+      const _Heading(2, 'Your data', 'your-data'),
+      ...keepsDataInBrowser
+          ? [
+              const _Para('In a web browser, Scorecard keeps its data in the browser, on that device only: nothing '
+                  'is sent anywhere. Each browser, and each device, has its own separate data. Only one tab can '
+                  'use it at a time; a second tab waits until the first is closed.'),
+              const _Para('The browser keeps the data until you clear its data for this site, and Scorecard asks it '
+                  'not to clear it to free up space. Some browsers clear it anyway, or after weeks without a visit '
+                  '(Safari, unless the app is on the Home Screen), so export a copy now and then.'),
+              const _Para('Click **Data** for:'),
+              const _List([
+                '**Export:** downloads everything as one file, `scorecard-YYYY-MM-DD.db`. It is your backup, and '
+                    'the way to move the data to another browser or computer.',
+                '**Import:** replaces the data in this browser with a file. It takes a file exported here, or the '
+                    '`scorecard.db` of the Java app or `scorecard-flutter.db` of the desktop app, from their '
+                    '`~/.scorecard` folders. It says what the file holds before replacing anything.',
+              ]),
+              const _Para('To use your web data in the desktop app, export it and save the file as '
+                  '`~/.scorecard/scorecard-flutter.db` while the app is closed.'),
+            ]
+          : [
+              _Para('Everything is kept in one file, `$databaseLocation`. Copy it to back it up or to move to '
+                  'another computer; it holds all teams, players and games.'),
+              const _Para('It uses the same tables as the Java Scorecard app, and the same file works in the web '
+                  "version's **Data** window: export there and import here by copying the file, or the other way "
+                  'round.'),
+            ],
       const _Heading(2, 'Quick reference and troubleshooting', 'reference'),
       const _Heading(3, 'Mouse, touch and keys'),
       const _Table([
@@ -467,7 +503,11 @@ List<_Block> _manual() => [
             'their team and the date they joined under **Players**, or use **Add**.',
         "**A stat looks wrong:** check the first play's abbreviation. Stats only recognize the standard codes listed "
             'under [Abbrevs](#abbrevs), and turned-off at-bats are not counted.',
-        '**Moving to another computer:** copy `$databaseLocation`; it holds all teams, players and games.',
+        keepsDataInBrowser
+            ? '**Moving to another computer or browser:** click **Data**, **Export** here, then **Import** there.'
+            : '**Moving to another computer:** copy `$databaseLocation`; it holds all teams, players and games.',
+        if (keepsDataInBrowser)
+          '**"Scorecard is open in another tab":** close the other tab, and this one opens by itself.',
       ]),
       const _Para('[Back to the top](#contents)'),
     ];

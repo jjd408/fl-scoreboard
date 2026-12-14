@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../data/database.dart';
 import '../data/models.dart';
 import '../data/stats.dart';
+import '../platform/open_db.dart';
 import 'atbat_cell.dart';
 import 'common.dart';
+import 'data_dialog.dart';
 import 'forms.dart';
 import 'help.dart';
 import 'lists.dart';
@@ -298,6 +300,8 @@ class _ScorecardPageState extends State<ScorecardPage> with SingleTickerProvider
                 OutlinedButton(onPressed: () => then(showPlayers(context, db)), child: const Text('Players')),
                 OutlinedButton(onPressed: () => then(showGames(context, db, _openGame)), child: const Text('Games')),
                 OutlinedButton(onPressed: () => then(showAbbrevs(context, db)), child: const Text('Abbrevs')),
+                if (keepsDataInBrowser)
+                  OutlinedButton(onPressed: () => showData(context, db), child: const Text('Data')),
                 helpButton(context, HelpTopic.contents),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),

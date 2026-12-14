@@ -1,12 +1,12 @@
 {
-    "name": "scorecard",
-    "short_name": "scorecard",
+    "name": "Scorecard",
+    "short_name": "Scorecard",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#ffffff",
+    "theme_color": "#1f6fd0",
+    "description": "Keep a baseball scorecard at-bat by at-bat, with plays, the scoreline and batting and pitching stats.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

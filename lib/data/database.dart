@@ -3,6 +3,9 @@ import 'package:sqflite_common/sqlite_api.dart';
 import 'day.dart';
 import 'models.dart';
 
+/// What a database holds, in brief.
+typedef DataSummary = ({int games, int teams, int players});
+
 /// A rule the data must keep was broken, such as changing a game's teams
 /// after at-bats were recorded. The message is meant for the user.
 class RuleError implements Exception {
@@ -130,6 +133,48 @@ class ScoreDb {
       rethrow;
     }
     return ScoreDb._(db, db);
+  }
+
+  /// Checks that the file at [path] is a Scorecard database, from this app
+  /// or the Java one, that this version can use, and brings it up to date.
+  /// Says what it holds. Throws [RuleError] if it can't be used.
+  static Future<DataSummary> prepareImport(DatabaseFactory factory, String path) async {
+    const notScorecard = "That file isn't a Scorecard database.";
+    Database raw;
+    try {
+      raw = await factory.openDatabase(path, options: OpenDatabaseOptions(readOnly: true));
+    } catch (_) {
+      throw RuleError(notScorecard);
+    }
+    try {
+      final tables = (await raw.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'"))
+          .map((r) => r['name'] as String)
+          .toSet();
+      if (!tables.containsAll(['team', 'player', 'game'])) throw RuleError(notScorecard);
+      final version = (await raw.rawQuery('PRAGMA user_version')).first.values.first as int;
+      if (version > schemaVersion) {
+        throw RuleError('That file was made by a newer version of Scorecard. Update this app to use it.');
+      }
+    } on RuleError {
+      rethrow;
+    } catch (_) {
+      throw RuleError(notScorecard);
+    } finally {
+      await raw.close();
+    }
+    final db = await open(factory, path);
+    try {
+      return await db.summary();
+    } finally {
+      await db.close();
+    }
+  }
+
+  /// How many games, teams and players there are.
+  Future<DataSummary> summary() async {
+    Future<int> count(String table) async =>
+        (await exec.rawQuery('SELECT COUNT(*) FROM $table')).first.values.first as int;
+    return (games: await count('game'), teams: await count('team'), players: await count('player'));
   }
 
   /// Opens a new empty database that lives only in memory, for testing.

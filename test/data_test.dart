@@ -254,4 +254,65 @@ void main() {
     await db.close();
     await dir.delete(recursive: true);
   });
+
+  group('checking a file to import', () {
+    late Directory dir;
+    setUp(() async => dir = await Directory.systemTemp.createTemp('scorecard_import'));
+    tearDown(() => dir.delete(recursive: true));
+
+    Future<Object?> problem(String path) async {
+      try {
+        await ScoreDb.prepareImport(databaseFactoryFfi, path);
+        return null;
+      } on RuleError catch (e) {
+        return e.message;
+      }
+    }
+
+    test('says what a Scorecard database holds', () async {
+      final path = '${dir.path}/good.db';
+      final db = await ScoreDb.open(databaseFactoryFfi, path);
+      await addMissingMlbTeams(db);
+      await db.close();
+      final s = await ScoreDb.prepareImport(databaseFactoryFfi, path);
+      expect([s.games, s.players], [0, 0]);
+      expect(s.teams, greaterThan(25));
+    });
+
+    test('brings an old Java database up to date', () async {
+      final path = '${dir.path}/old.db';
+      final raw = await databaseFactoryFfi.openDatabase(path);
+      await raw.execute('CREATE TABLE team (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, city TEXT)');
+      await raw.execute(
+          'CREATE TABLE player (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, team_id INTEGER, number INTEGER)');
+      await raw.execute('CREATE TABLE game (id INTEGER PRIMARY KEY AUTOINCREMENT, game_date TEXT, '
+          'home_team_id INTEGER, away_team_id INTEGER)');
+      await raw.execute("INSERT INTO player (name, team_id, number) VALUES ('Willie', NULL, 24)");
+      await raw.close();
+      final s = await ScoreDb.prepareImport(databaseFactoryFfi, path);
+      expect([s.games, s.teams, s.players], [0, 0, 1]);
+      final raw2 = await databaseFactoryFfi.openDatabase(path);
+      expect((await raw2.rawQuery('PRAGMA user_version')).first.values.first, ScoreDb.schemaVersion);
+      await raw2.close();
+    });
+
+    test('turns away other files', () async {
+      final text = File('${dir.path}/notes.db')..writeAsStringSync('not a database at all, just some text ' * 50);
+      expect(await problem(text.path), "That file isn't a Scorecard database.");
+
+      final other = '${dir.path}/other.db';
+      final raw = await databaseFactoryFfi.openDatabase(other);
+      await raw.execute('CREATE TABLE recipe (id INTEGER PRIMARY KEY, name TEXT)');
+      await raw.close();
+      expect(await problem(other), "That file isn't a Scorecard database.");
+
+      final newer = '${dir.path}/newer.db';
+      final db = await ScoreDb.open(databaseFactoryFfi, newer);
+      await db.close();
+      final raw2 = await databaseFactoryFfi.openDatabase(newer);
+      await raw2.execute('PRAGMA user_version = ${ScoreDb.schemaVersion + 1}');
+      await raw2.close();
+      expect(await problem(newer), contains('newer version'));
+    });
+  });
 }
